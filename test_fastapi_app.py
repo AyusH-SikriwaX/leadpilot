@@ -13,9 +13,9 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from database import Base
-from fastapi_app import create_app
-from models import UserDB
+from app.database.base import Base
+from app.main import create_app
+from app.models import UserDB
 
 
 # --------------------------------------------------
