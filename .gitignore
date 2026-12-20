@@ -5,13 +5,14 @@ venv/
 # Python generated files
 __pycache__/
 *.py[cod]
+*.pyo
 
 # Environment variables
 .env
 .env.*
 !.env.example
 
-# SQLite databases
+# databases
 *.db
 *.sqlite
 *.sqlite3
