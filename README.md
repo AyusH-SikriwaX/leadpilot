@@ -1,84 +1,190 @@
-**FastAPI Backend (A simple CRUD Application)**
 
-A backend application built using **FastAPI, SQLAlchemy and SQLite**, developed as a practical project to learn backend engineering, REST API development, database integration and automated testing.
+# LeadPilot
+### AI-Powered Lead Intelligence & Sales Automation Platform
 
-It started as a simple CRUD application and has gradually evolved to include database integration, user registration, password hashing and JWT-based authentication. The goal is to understand how backend applications are structured and how their different components work together.
+LeadPilot is a backend-driven CRM and sales automation platform designed to streamline lead management, automate company research, evaluate prospect fit, and generate personalized sales outreach using AI.
 
-Features:-
+The platform aims to reduce manual sales research and repetitive prospecting tasks through an intelligent processing pipeline that combines structured data management, asynchronous workflows, and LLM-powered analysis.
 
-**CRUD Operations**
-- Create, read, update and delete items.
-- REST API endpoints using FastAPI.
-- Request validation using Pydantic.
-- Appropriate HTTP status codes and error handling.
+**Built with Python, FastAPI, PostgreSQL, and modern backend engineering practices.**
 
-**Database Integration**
-- SQLite for persistent data storage.
-- SQLAlchemy ORM for database operations.
-- Database models and session management.
-- Separate in-memory databases for testing.
+---
 
-**User Authentication**
-- User registration with email validation.
-- Password hashing using Argon2.
-- Password verification during login.
-- JWT-based authentication using PyJWT.
-- Access tokens with a 30-minute expiry.
-- Protected user profile endpoint.
-- Handling of duplicate accounts, invalid credentials and expired tokens.
+## Overview
 
-**Testing**
-- Automated tests using Python's `unittest`.
-- CRUD and authentication endpoint testing.
-- Password hashing and JWT validation tests.
-- Database isolation testing.
+Sales teams often spend considerable time researching potential customers, identifying relevant business information, evaluating prospects, and preparing personalized outreach.
 
-Tech Stack:-
+LeadPilot aims to bring these activities into a unified workflow.
 
-| Technology      | Usage               |
-|-----------------|---------------------|
-| Python          | Backend development |
-| FastAPI         | API development     |
-| SQLAlchemy      | Database ORM        |
-| SQLite          | Database            |
-| Pydantic        | Data validation     |
-| pwdlib (Argon2) | Password hashing    |
-| PyJWT           | JWT authentication  |
-| Uvicorn         | Development server  |
-| unittest        | Automated testing   | 
+The platform is being developed around an automated lead intelligence pipeline that can:
 
-Project Structure:-
+- Manage and organize sales leads.
+- Enrich company profiles using publicly available website information.
+- Evaluate prospects against an Ideal Customer Profile (ICP).
+- Generate contextual company insights and lead qualification scores.
+- Create personalized outreach email drafts.
+- Process time-consuming operations asynchronously.
+- Maintain traceable processing logs and failure states.
+
+The goal is to move beyond conventional lead management towards an intelligent system that assists the sales process through automation and AI-driven decision support.
+
+## Core Capabilities
+
+| Capability | Description |
+|---|---|
+| Lead Management | Centralized management of lead information and associated records. |
+| Company Intelligence | Extract and summarize relevant information from company websites. |
+| ICP Evaluation | Assess prospect suitability using configurable qualification criteria. |
+| AI-Powered Enrichment | Generate structured company insights using LLM-based analysis. |
+| Personalized Outreach | Generate contextual email drafts based on company and prospect information. |
+| Background Processing | Execute enrichment and AI workflows asynchronously. |
+| Workflow Traceability | Track processing states, execution outcomes, and failures. |
+| Secure Access | JWT-based authentication and user-level data isolation. |
+
+## Technology Stack
+
+| Layer | Technologies |
+|---|---|
+| Backend | Python, FastAPI |
+| Database | PostgreSQL |
+| ORM | SQLAlchemy |
+| Database Migrations | Alembic |
+| Data Validation | Pydantic |
+| Authentication | JWT, Argon2 |
+| Background Processing | Celery |
+| Message Broker / Cache | Redis |
+| AI Integration | Google Gemini API |
+| Web Data Extraction | HTTPX, BeautifulSoup |
+| Testing | Pytest, unittest |
+| LLM Evaluation | Weights & Biases Weave |
+| Containerization | Docker, Docker Compose |
+| Version Control | Git, GitHub |
+
+*The technology stack includes both implemented components and technologies planned for subsequent development phases.*
+
+## System Architecture
+
+LeadPilot follows a modular monolithic architecture, keeping application responsibilities separated while maintaining a single deployable backend.
+
+The architecture is designed to support independent development of authentication, data access, business logic, AI integrations, and background processing without introducing unnecessary microservice complexity.
 
 ```text
-fastapi-backend/
-│
-├── fastapi_app.py       # FastAPI application and endpoints
-├── auth.py              # Password hashing and JWT utilities
-├── database.py          # Database configuration and sessions
-├── models.py            # SQLAlchemy models
-├── init_db.py           # Database initialization
-├── db_crud.py           # Standalone SQLAlchemy CRUD demo
-├── test_fastapi_app.py  # Automated tests
-├── requirements.txt     # Project dependencies
-├── .gitignore
-└── README.md
+                    Client / API Consumer
+                            |
+                            v
+                     FastAPI Application
+                            |
+              +-------------+-------------+
+              |             |             |
+              v             v             v
+          Auth Layer    API Routers   Validation
+              |             |          (Pydantic)
+              |             |
+              v             v
+          JWT Security   Business Logic
+                            |
+                            v
+                     Service Layer
+                            |
+             +--------------+--------------+
+             |              |              |
+             v              v              v
+         PostgreSQL     AI Services    Background Jobs
+         SQLAlchemy     (Gemini API)   (Celery / Redis)
+             |              |              |
+             v              v              v
+         Persistent     Lead Analysis   Async Execution
+           Storage      & Enrichment    & Processing
 ```
 
-Getting Started:-
+*The diagram represents the intended architecture. Components are being integrated incrementally.*
+
+## Engineering Highlights
+
+### 1. Modular Backend Architecture
+- Organized application code into dedicated modules for configuration, database access, models, schemas, routers, services, and workers.
+- Separated API handling from persistence and business logic.
+- Designed the codebase to accommodate additional processing capabilities without tightly coupling components.
+
+### 2. Authentication & Authorization
+- JWT-based authentication.
+- Secure password hashing using Argon2.
+- Protected endpoints using reusable authentication dependencies.
+- User-level data isolation to prevent unauthorized access to other users' records.
+
+### 3. Database Engineering
+- PostgreSQL as the primary relational database.
+- SQLAlchemy for ORM-based database interactions.
+- Alembic for version-controlled schema migrations.
+- Environment-based configuration for database credentials and application secrets.
+
+### 4. Testing & Reliability
+- Automated API tests covering authentication, validation, and authorization.
+- Isolated test database configuration.
+- Validation of user-level access restrictions and error-handling scenarios.
+
+## Development & Version History
+
+LeadPilot is being developed incrementally, with each major version introducing architectural improvements and additional backend capabilities.
+
+| Version | Milestone | Key Updates |
+|---|---|---|
+| v2.0.0 | Authentication | JWT authentication, secure password hashing, registration and login workflows. |
+| v2.1.0 | Authorization | User-specific resource access, ownership validation, and protected API operations. |
+| v3.0.0 | Database & Architecture Modernization | Modular application structure, PostgreSQL integration, Docker-based database setup, and Alembic migrations. |
+
+### v3.0.0 — Database & Architecture Modernization
+
+This milestone focuses on establishing a more production-oriented backend foundation.
+
+Key engineering changes:
+- Migration from the initial SQLite-based setup to PostgreSQL.
+- Introduction of Docker Compose for database provisioning.
+- Integration of SQLAlchemy with centralized database configuration.
+- Alembic-based schema migration management.
+- Modular separation of application components.
+- Preservation of testability through an independently configured test database.
+
+*Version 3.0.0 is the current development milestone and will be tagged after integration testing and release verification.*
+
+## Project Roadmap
+
+The following capabilities represent the planned development direction.
+
+- [x] JWT authentication and secure password hashing
+- [x] User-level authorization and data isolation
+- [x] Modular FastAPI application structure
+- [x] PostgreSQL database integration
+- [x] Alembic migration setup
+- [x] Dedicated lead data model and lead management workflows
+- [x] Asynchronous job processing with Celery and Redis
+- [ ] Company website extraction and enrichment
+- [ ] LLM-powered company summarization
+- [ ] Ideal Customer Profile (ICP) scoring and reasoning
+- [ ] Personalized outreach email generation
+- [ ] Workflow execution logs and failure handling
+- [ ] LLM evaluation using Weights & Biases Weave
+- [ ] Dockerized application deployment and CI/CD
+
+## Getting Started
+
+### Prerequisites
+
+- Python 3.11+
+- Docker Desktop
+- Git
 
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/AyusH-SikriwaX/Fastapi_Backend-Simple_CRUD.git
-
-cd Fastapi_Backend-Simple_CRUD
+git clone https://github.com/AyusH-SikriwaX/leadpilot.git
+cd leadpilot
 ```
 
-### 2. Create and activate a virtual environment
+### 2. Create a virtual environment
 
 ```bash
-python3 -m venv .venv
-
+python -m venv .venv
 source .venv/bin/activate
 ```
 
@@ -88,102 +194,114 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 4. Configure the JWT secret
+### 4. Configure environment variables
 
-Generate a secret key:
+Create a `.env` file in the project root using `.env.example` as a reference.
 
-```bash
-openssl rand -hex 32
+Configure the following variables:
+
+```dotenv
+POSTGRES_USER=leadpilot_user
+POSTGRES_PASSWORD=your_password
+POSTGRES_DB=leadpilot
+
+DATABASE_URL=postgresql+psycopg://leadpilot_user:your_password@localhost:5432/leadpilot
+
+SECRET_KEY=your_secure_secret
 ```
 
-Set it as an environment variable:
+Use a securely generated secret key and do not commit `.env` to version control.
+
+### 5. Start PostgreSQL
 
 ```bash
-export SECRET_KEY="your-generated-secret-key"
+docker compose up -d db
 ```
 
-Keep this key private. Do not commit it to the repository.
-
-### 5. Initialize the database
+### 6. Apply database migrations
 
 ```bash
-python init_db.py
+alembic upgrade head
 ```
 
-### 6. Start the application
+### 7. Start the application
 
 ```bash
-uvicorn fastapi_app:app --reload
+uvicorn app.main:app --reload
 ```
 
-The API will be available at:
+The API documentation is available at:
 
-- API: http://127.0.0.1:8000
-- Swagger documentation: http://127.0.0.1:8000/docs
+- Swagger UI: `http://127.0.0.1:8000/docs`
+- ReDoc: `http://127.0.0.1:8000/redoc`
 
-## API Endpoints
+### 8. Run tests
 
-### Item CRUD
+```bash
+python -m unittest discover -s tests -v
+```
 
-| Method | Endpoint | Description |
-|---|---|---|
-| POST | `/items` | Create an item |
-| GET | `/items` | Get all items |
-| GET | `/items/{item_id}` | Get an item by ID |
-| PUT | `/items/{item_id}` | Update an item |
-| DELETE | `/items/{item_id}` | Delete an item |
-
-### Authentication
-
-| Method | Endpoint | Description |
-|---|---|---|
-| POST | `/auth/register` | Register a new user |
-| POST | `/auth/login` | Login and receive an access token |
-| GET | `/users/me` | Get the current user's profile |
-
-### How authentication works
-
-1. A user registers with an email address and password.
-2. The password is hashed using Argon2 before being stored.
-3. The user logs in using their credentials.
-4. The backend verifies the password and generates a JWT.
-5. The client sends the token in the Authorization header when accessing protected endpoints.
-6. FastAPI validates the token and identifies the user.
-
-Authorization header:
+## Repository Structure
 
 ```text
-Authorization: Bearer <access_token>
+leadpilot/
+│
+├── app/
+│   ├── core/
+│   │   ├── config.py
+│   │   ├── security.py
+│   │   └── dependencies.py
+│   │
+│   ├── database/
+│   │   ├── base.py
+│   │   └── session.py
+│   │
+│   ├── models/
+│   │   ├── user.py
+│   │   └── item.py
+│   │
+│   ├── schemas/
+│   │   ├── auth.py
+│   │   └── item.py
+│   │
+│   ├── routers/
+│   │   ├── auth.py
+│   │   └── items.py
+│   │
+│   ├── services/
+│   ├── workers/
+│   └── main.py
+│
+├── alembic/
+│   └── versions/
+│
+├── evaluations/
+├── tests/
+│
+├── docker-compose.yml
+├── alembic.ini
+├── requirements.txt
+├── .env.example
+└── README.md
 ```
 
-Currently, `/users/me` is protected by authentication. The item CRUD endpoints are still public; restricting items to their respective owners is planned for a future milestone.
+## Future Direction
 
-## Running Tests
+The long-term objective is to evolve LeadPilot into an intelligent sales operations backend where company research, lead qualification, and outreach preparation can be executed through coordinated automated workflows.
 
-Run the complete test suite:
+The emphasis is on building reliable backend infrastructure around AI capabilities rather than simply integrating an LLM API into a conventional application.
 
-```bash
-python -m unittest -v test_fastapi_app
-```
+---
 
-The current test suite contains 26 tests:
+## Author
 
-- 11 tests covering CRUD operations and database behaviour.
-- 9 tests covering registration, login, password hashing and JWT authentication.
-- 6 user specific authorization tests
+**Ayush Sikriwal**
 
-## Development Progress
+Information Science and Engineering  
+Nitte Meenakshi Institute of Technology, Bengaluru
 
-| Milestone | What was implemented |
-|---|---|
-| v1.0.0 | FastAPI CRUD operations, Pydantic validation, SQLite and SQLAlchemy integration |
-| v2.0.0 | User registration, Argon2 password hashing, JWT authentication and automated authentication tests |
-| v2.1.0 | User-specific item ownership, authenticated CRUD endpoints, ownership validation and cross-user access protection |
+[GitHub](https://github.com/AyusH-SikriwaX)
 
-## What's Next?
+---
 
-We'll move towards separating the application into routers, services, schemas and database models instead of keeping everything in fastapi_app.py
-
-Other planned improvements include PostgreSQL, database migrations, API architecture improvements, Docker, CI/CD and deployment.
-
-This project is a work in progress, and I'll continue updating it as I implement and learn new backend concepts.
+*LeadPilot is an actively developing project. Features listed in the roadmap are planned capabilities and should not be interpreted as completed functionality.*
