@@ -2,20 +2,13 @@
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from app.core.config import DATABASE_URL
-
-
-# Configure database connection
-connect_args = {}
-
-if DATABASE_URL.startswith("sqlite"):
-    connect_args = {"check_same_thread": False}
+from app.core.config import settings
 
 
 # Create database engine
 engine = create_engine(
-    DATABASE_URL,
-    connect_args=connect_args
+    settings.database_url,
+    pool_pre_ping=True
 )
 
 
@@ -35,3 +28,4 @@ def get_db():
         yield db
     finally:
         db.close()
+

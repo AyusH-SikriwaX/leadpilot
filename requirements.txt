@@ -1,7 +1,12 @@
+
 fastapi
 uvicorn
 sqlalchemy
-httpx2
+psycopg[binary]
+alembic
+pydantic-settings
+httpx
 pwdlib[argon2]
 PyJWT
-Email-validator
+email-validator
+pytest

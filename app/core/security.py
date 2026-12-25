@@ -1,9 +1,9 @@
-
 import os
 from datetime import datetime, timedelta, timezone
 
 import jwt
 from pwdlib import PasswordHash
+from app.core.config import settings
 
 
 # JWT configuration
@@ -15,9 +15,9 @@ password_hash = PasswordHash.recommended()
 
 
 def get_secret_key() -> str:
-    """Retrieve the JWT secret key from environment variables."""
+    """Retrieve the JWT secret key from environment configuration."""
 
-    secret = os.getenv("SECRET_KEY")
+    secret = os.getenv("SECRET_KEY") or settings.secret_key
 
     if not secret:
         raise RuntimeError(
@@ -25,7 +25,6 @@ def get_secret_key() -> str:
         )
 
     return secret
-
 
 def hash_password(password: str) -> str:
     """Convert a plain-text password into a secure hash."""
