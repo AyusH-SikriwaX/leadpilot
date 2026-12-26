@@ -1,8 +1,7 @@
-
 from fastapi import FastAPI
 
 from app.database.session import SessionLocal, get_db
-from app.routers import auth, items
+from app.routers import auth, items, leads
 
 
 def create_app(session_factory=SessionLocal) -> FastAPI:
@@ -29,6 +28,7 @@ def create_app(session_factory=SessionLocal) -> FastAPI:
     # Register API routers
     app.include_router(auth.router)
     app.include_router(items.router)
+    app.include_router(leads.router)
 
     return app
 

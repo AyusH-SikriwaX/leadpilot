@@ -15,7 +15,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.database.base import Base
 from app.main import create_app
-from app.models import UserDB
+from app.models import UserDB, LeadDB
 
 
 # --------------------------------------------------
@@ -719,6 +719,378 @@ class TestItemAuthorization(BaseTestCase):
         )
 
         self.assertEqual(own_items.json(), [])
+
+
+# --------------------------------------------------
+# LEAD CRUD TESTS
+# --------------------------------------------------
+
+class TestLeadCRUD(BaseTestCase):
+
+    def setUp(self):
+        super().setUp()
+
+        self.auth_headers = self.register_and_login()
+
+    def create_lead(self, company_name="Acme Technologies", headers=None):
+        return self.client.post(
+            "/leads",
+            json={
+                "company_name": company_name,
+                "website": "https://acme.com",
+                "industry": "Technology",
+                "contact_name": "John Doe",
+                "email": "john@acme.com",
+                "status": "new"
+            },
+            headers=headers or self.auth_headers
+        )
+
+    def test_create_lead_successfully(self):
+
+        response = self.create_lead()
+
+        self.assertEqual(response.status_code, 201)
+
+        data = response.json()
+
+        self.assertEqual(data["company_name"], "Acme Technologies")
+        self.assertEqual(data["industry"], "Technology")
+        self.assertEqual(data["status"], "new")
+        self.assertEqual(data["user_id"], 1)
+        self.assertIn("created_at", data)
+        self.assertIn("updated_at", data)
+
+    def test_create_lead_rejects_invalid_email(self):
+
+        response = self.client.post(
+            "/leads",
+            json={
+                "company_name": "Acme",
+                "email": "invalid-email"
+            },
+            headers=self.auth_headers
+        )
+
+        self.assertEqual(response.status_code, 422)
+
+    def test_create_lead_rejects_invalid_status(self):
+
+        response = self.client.post(
+            "/leads",
+            json={
+                "company_name": "Acme",
+                "status": "invalid"
+            },
+            headers=self.auth_headers
+        )
+
+        self.assertEqual(response.status_code, 422)
+
+    def test_create_lead_rejects_extra_fields(self):
+
+        response = self.client.post(
+            "/leads",
+            json={
+                "company_name": "Acme",
+                "user_id": 2
+            },
+            headers=self.auth_headers
+        )
+
+        self.assertEqual(response.status_code, 422)
+
+    def test_create_lead_rejects_whitespace_company_name(self):
+
+        response = self.client.post(
+            "/leads",
+            json={
+                "company_name": "   "
+            },
+            headers=self.auth_headers
+        )
+
+        self.assertEqual(response.status_code, 422)
+
+    def test_list_leads(self):
+
+        self.create_lead("Acme Technologies")
+        self.create_lead("Beta Solutions")
+
+        response = self.client.get(
+            "/leads",
+            headers=self.auth_headers
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.json()), 2)
+
+    def test_filter_leads_by_status(self):
+
+        self.create_lead("Acme Technologies")
+
+        self.client.post(
+            "/leads",
+            json={
+                "company_name": "Beta Solutions",
+                "status": "qualified"
+            },
+            headers=self.auth_headers
+        )
+
+        response = self.client.get(
+            "/leads?status=qualified",
+            headers=self.auth_headers
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.json()), 1)
+        self.assertEqual(response.json()[0]["company_name"], "Beta Solutions")
+
+    def test_search_leads_by_company_name(self):
+
+        self.create_lead("Acme Technologies")
+        self.create_lead("Beta Solutions")
+
+        response = self.client.get(
+            "/leads?search=Acme",
+            headers=self.auth_headers
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.json()), 1)
+        self.assertEqual(response.json()[0]["company_name"], "Acme Technologies")
+
+    def test_paginate_leads(self):
+
+        self.create_lead("Company One")
+        self.create_lead("Company Two")
+        self.create_lead("Company Three")
+
+        response = self.client.get(
+            "/leads?skip=0&limit=2",
+            headers=self.auth_headers
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.json()), 2)
+
+    def test_get_lead_by_id(self):
+
+        create_response = self.create_lead()
+
+        lead_id = create_response.json()["id"]
+
+        response = self.client.get(
+            f"/leads/{lead_id}",
+            headers=self.auth_headers
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["id"], lead_id)
+
+    def test_update_lead_partially(self):
+
+        create_response = self.create_lead()
+
+        lead_id = create_response.json()["id"]
+
+        response = self.client.patch(
+            f"/leads/{lead_id}",
+            json={
+                "status": "qualified"
+            },
+            headers=self.auth_headers
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["status"], "qualified")
+        self.assertEqual(response.json()["company_name"], "Acme Technologies")
+
+    def test_update_lead_rejects_invalid_status(self):
+
+        create_response = self.create_lead()
+
+        lead_id = create_response.json()["id"]
+
+        response = self.client.patch(
+            f"/leads/{lead_id}",
+            json={
+                "status": "invalid"
+            },
+            headers=self.auth_headers
+        )
+
+        self.assertEqual(response.status_code, 422)
+
+    def test_update_lead_rejects_empty_payload(self):
+
+        create_response = self.create_lead()
+
+        lead_id = create_response.json()["id"]
+
+        response = self.client.patch(
+            f"/leads/{lead_id}",
+            json={},
+            headers=self.auth_headers
+        )
+
+        self.assertEqual(response.status_code, 422)
+
+    def test_update_lead_rejects_null_company_name(self):
+
+        create_response = self.create_lead()
+
+        lead_id = create_response.json()["id"]
+
+        response = self.client.patch(
+            f"/leads/{lead_id}",
+            json={
+                "company_name": None
+            },
+            headers=self.auth_headers
+        )
+
+        self.assertEqual(response.status_code, 422)
+
+    def test_delete_lead(self):
+
+        create_response = self.create_lead()
+
+        lead_id = create_response.json()["id"]
+
+        response = self.client.delete(
+            f"/leads/{lead_id}",
+            headers=self.auth_headers
+        )
+
+        self.assertEqual(response.status_code, 204)
+
+        get_response = self.client.get(
+            f"/leads/{lead_id}",
+            headers=self.auth_headers
+        )
+
+        self.assertEqual(get_response.status_code, 404)
+
+    def test_lead_not_found(self):
+
+        response = self.client.get(
+            "/leads/999",
+            headers=self.auth_headers
+        )
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_leads_require_authentication(self):
+
+        response = self.client.get("/leads")
+
+        self.assertEqual(response.status_code, 401)
+
+    def test_users_can_only_see_their_own_leads(self):
+
+        user_b_headers = self.register_and_login(
+            email="userb@example.com"
+        )
+
+        self.create_lead(
+            "User A Company"
+        )
+
+        self.client.post(
+            "/leads",
+            json={
+                "company_name": "User B Company"
+            },
+            headers=user_b_headers
+        )
+
+        response_a = self.client.get(
+            "/leads",
+            headers=self.auth_headers
+        )
+
+        response_b = self.client.get(
+            "/leads",
+            headers=user_b_headers
+        )
+
+        self.assertEqual(response_a.status_code, 200)
+        self.assertEqual(response_b.status_code, 200)
+
+        self.assertEqual(
+            [lead["company_name"] for lead in response_a.json()],
+            ["User A Company"]
+        )
+
+        self.assertEqual(
+            [lead["company_name"] for lead in response_b.json()],
+            ["User B Company"]
+        )
+
+    def test_user_cannot_access_another_users_lead(self):
+
+        user_b_headers = self.register_and_login(
+            email="userb@example.com"
+        )
+
+        create_response = self.create_lead()
+
+        lead_id = create_response.json()["id"]
+
+        response = self.client.get(
+            f"/leads/{lead_id}",
+            headers=user_b_headers
+        )
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_user_cannot_update_another_users_lead(self):
+
+        user_b_headers = self.register_and_login(
+            email="userb@example.com"
+        )
+
+        create_response = self.create_lead()
+
+        lead_id = create_response.json()["id"]
+
+        response = self.client.patch(
+            f"/leads/{lead_id}",
+            json={
+                "company_name": "Unauthorized Update"
+            },
+            headers=user_b_headers
+        )
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_user_cannot_delete_another_users_lead(self):
+
+        user_b_headers = self.register_and_login(
+            email="userb@example.com"
+        )
+
+        create_response = self.create_lead()
+
+        lead_id = create_response.json()["id"]
+
+        response = self.client.delete(
+            f"/leads/{lead_id}",
+            headers=user_b_headers
+        )
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_lead_pagination_rejects_invalid_limits(self):
+
+        response = self.client.get(
+            "/leads?limit=101",
+            headers=self.auth_headers
+        )
+
+        self.assertEqual(response.status_code, 422)
 
 
 if __name__ == "__main__":
