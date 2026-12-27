@@ -1,3 +1,6 @@
+
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -5,8 +8,13 @@ from sqlalchemy.orm import Session
 from app.database.session import get_db
 from app.models import LeadDB, UserDB
 from app.schemas import LeadCreate, LeadUpdate, LeadPublic
-from app.schemas.lead import LeadStatus
+from app.schemas.lead import (
+    LeadStatus,
+    LeadProcessingStatus,
+    LeadProcessResponse
+)
 from app.core.dependencies import get_current_user
+from app.workers.tasks import process_lead
 
 
 router = APIRouter(
@@ -203,3 +211,142 @@ def delete_lead(
     db.commit()
 
     return Response(status_code=204)
+
+
+# TRIGGER BACKGROUND LEAD PROCESSING
+
+@router.post(
+    "/{lead_id}/process",
+    response_model=LeadProcessResponse,
+    status_code=202
+)
+def trigger_lead_processing(
+    lead_id: int,
+    db: Session = Depends(get_db),
+    current_user: UserDB = Depends(get_current_user)
+):
+
+    # Retrieve the lead and lock its row against concurrent requests
+    lead = db.scalar(
+        select(LeadDB)
+        .where(
+            LeadDB.id == lead_id,
+            LeadDB.user_id == current_user.id
+        )
+        .with_for_update()
+    )
+
+    if lead is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Lead not found"
+        )
+
+    # Prevent duplicate processing
+    if lead.processing_status in ["queued", "processing"]:
+        raise HTTPException(
+            status_code=409,
+            detail="Lead is already being processed"
+        )
+
+    if not lead.website:
+        raise HTTPException(
+            status_code=422,
+            detail="Lead must have a website before processing"
+        )
+
+    # Set initial processing state
+    lead.processing_status = "queued"
+    lead.processing_error = None
+    lead.celery_task_id = None
+    lead.processed_at = None
+
+    db.commit()
+
+    try:
+        # Submit task to Celery
+        task = process_lead.delay(
+            lead_id,
+            current_user.id
+        )
+
+        # Save Celery task ID
+        lead = db.scalar(
+            select(LeadDB).where(
+                LeadDB.id == lead_id,
+                LeadDB.user_id == current_user.id
+            )
+        )
+
+        if lead is not None:
+            lead.celery_task_id = task.id
+            db.commit()
+
+        return LeadProcessResponse(
+            lead_id=lead_id,
+            processing_status="queued",
+            celery_task_id=task.id,
+            message="Lead processing task queued successfully"
+        )
+
+    except Exception as exc:
+
+        db.rollback()
+
+        # Record task submission failure
+        lead = db.scalar(
+            select(LeadDB).where(
+                LeadDB.id == lead_id,
+                LeadDB.user_id == current_user.id
+            )
+        )
+
+        if lead is not None:
+            lead.processing_status = "failed"
+            lead.processing_error = (
+                f"Task submission failed: {str(exc)}"
+            )[:2000]
+
+            lead.processed_at = datetime.now(timezone.utc)
+
+            db.commit()
+
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to queue lead processing task"
+        ) from exc
+
+
+# GET LEAD PROCESSING STATUS
+
+@router.get(
+    "/{lead_id}/processing-status",
+    response_model=LeadProcessingStatus
+)
+def get_lead_processing_status(
+    lead_id: int,
+    db: Session = Depends(get_db),
+    current_user: UserDB = Depends(get_current_user)
+):
+
+    lead = db.scalar(
+        select(LeadDB).where(
+            LeadDB.id == lead_id,
+            LeadDB.user_id == current_user.id
+        )
+    )
+
+    if lead is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Lead not found"
+        )
+
+    return LeadProcessingStatus(
+        lead_id=lead.id,
+        processing_status=lead.processing_status,
+        celery_task_id=lead.celery_task_id,
+        processing_error=lead.processing_error,
+        processed_at=lead.processed_at
+    )
+

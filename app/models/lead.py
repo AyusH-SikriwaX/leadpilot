@@ -40,6 +40,16 @@ class LeadDB(Base):
         nullable=True
     )
 
+    website_title: Mapped[str | None] = mapped_column(
+        String(500),
+        nullable=True
+    )
+
+    website_content: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True
+    )
+
     industry: Mapped[str | None] = mapped_column(
         String(150),
         nullable=True
@@ -81,6 +91,31 @@ class LeadDB(Base):
 
     notes: Mapped[str | None] = mapped_column(
         Text,
+        nullable=True
+    )
+
+
+    # Background processing information
+
+    processing_status: Mapped[str] = mapped_column(
+        String(30),
+        nullable=False,
+        default="not_started",
+        server_default="not_started"
+    )
+
+    celery_task_id: Mapped[str | None] = mapped_column(
+        String(255),
+        nullable=True
+    )
+
+    processing_error: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True
+    )
+
+    processed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
         nullable=True
     )
 

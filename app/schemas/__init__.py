@@ -1,3 +1,4 @@
+
 from app.schemas.auth import (
     UserCreate,
     UserLogin,
@@ -5,15 +6,12 @@ from app.schemas.auth import (
     TokenResponse
 )
 
-from app.schemas.item import (
-    ItemInput,
-    Item
-)
-
 from app.schemas.lead import (
     LeadCreate,
     LeadUpdate,
-    LeadPublic
+    LeadPublic,
+    LeadProcessingStatus,
+    LeadProcessResponse
 )
 
 
@@ -22,9 +20,9 @@ __all__ = [
     "UserLogin",
     "UserPublic",
     "TokenResponse",
-    "ItemInput",
-    "Item",
     "LeadCreate",
     "LeadUpdate",
-    "LeadPublic"
+    "LeadPublic",
+    "LeadProcessingStatus",
+    "LeadProcessResponse"
 ]

@@ -113,3 +113,30 @@ class LeadPublic(BaseModel):
     created_at: datetime
 
     updated_at: datetime
+
+
+class LeadProcessingStatus(BaseModel):
+
+    model_config = ConfigDict(from_attributes=True)
+
+    lead_id: int
+    processing_status: Literal[
+        "not_started",
+        "queued",
+        "processing",
+        "completed",
+        "failed"
+    ]
+
+    celery_task_id: str | None
+    processing_error: str | None
+    processed_at: datetime | None
+
+
+class LeadProcessResponse(BaseModel):
+
+    lead_id: int
+    processing_status: Literal["queued"]
+    celery_task_id: str
+    message: str
+
