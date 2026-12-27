@@ -1,4 +1,4 @@
-
+cat > requirements.txt <<'EOF'
 fastapi
 uvicorn
 sqlalchemy
@@ -10,3 +10,6 @@ pwdlib[argon2]
 PyJWT
 email-validator
 pytest
+celery[redis]
+beautifulsoup4
+EOF
