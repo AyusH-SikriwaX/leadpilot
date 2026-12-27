@@ -1,21 +1,18 @@
-
 import os
 import unittest
-
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import jwt
-
 from fastapi.testclient import TestClient
-
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.database.base import Base
 from app.main import create_app
-from app.models import UserDB, LeadDB
+from app.models import LeadDB, UserDB
 
 
 # --------------------------------------------------
@@ -45,10 +42,7 @@ class BaseTestCase(unittest.TestCase):
             autocommit=False
         )
 
-        self.app = create_app(
-            session_factory=self.TestingSessionLocal
-        )
-
+        self.app = create_app(session_factory=self.TestingSessionLocal)
         self.client = TestClient(self.app)
 
     def tearDown(self):
@@ -63,272 +57,25 @@ class BaseTestCase(unittest.TestCase):
     ):
         register_response = self.client.post(
             "/auth/register",
-            json={
-                "email": email,
-                "password": password
-            }
+            json={"email": email, "password": password}
         )
-
         self.assertEqual(register_response.status_code, 201)
 
         login_response = self.client.post(
             "/auth/login",
-            json={
-                "email": email,
-                "password": password
-            }
+            json={"email": email, "password": password}
         )
-
         self.assertEqual(login_response.status_code, 200)
 
         token = login_response.json()["access_token"]
-
-        return {
-            "Authorization": f"Bearer {token}"
-        }
+        return {"Authorization": f"Bearer {token}"}
 
 
 # --------------------------------------------------
-# ITEM CRUD TESTS
+# APPLICATION / DATABASE ISOLATION TESTS
 # --------------------------------------------------
 
-class TestItemCRUD(BaseTestCase):
-
-    def setUp(self):
-        super().setUp()
-
-        self.auth_headers = self.register_and_login()
-
-    def test_create_item_returns_created_item(self):
-        response = self.client.post(
-            "/items",
-            json={"name": "Notebook", "description": "Grid paper"},
-            headers=self.auth_headers
-        )
-
-        self.assertEqual(response.status_code, 201)
-        self.assertEqual(
-            response.json(),
-            {
-                "id": 1,
-                "name": "Notebook",
-                "description": "Grid paper"
-            }
-        )
-
-    def test_list_items_returns_created_items(self):
-        self.client.post(
-            "/items",
-            json={"name": "Notebook"},
-            headers=self.auth_headers
-        )
-
-        self.client.post(
-            "/items",
-            json={"name": "Pen"},
-            headers=self.auth_headers
-        )
-
-        response = self.client.get(
-            "/items",
-            headers=self.auth_headers
-        )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(
-            response.json(),
-            [
-                {"id": 1, "name": "Notebook", "description": None},
-                {"id": 2, "name": "Pen", "description": None}
-            ]
-        )
-
-    def test_get_item_returns_item_by_id(self):
-        self.client.post(
-            "/items",
-            json={"name": "Notebook"},
-            headers=self.auth_headers
-        )
-
-        response = self.client.get(
-            "/items/1",
-            headers=self.auth_headers
-        )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(
-            response.json(),
-            {"id": 1, "name": "Notebook", "description": None}
-        )
-
-    def test_update_item_replaces_existing_item(self):
-        self.client.post(
-            "/items",
-            json={"name": "Notebook"},
-            headers=self.auth_headers
-        )
-
-        response = self.client.put(
-            "/items/1",
-            json={
-                "name": "Journal",
-                "description": "Lined paper"
-            },
-            headers=self.auth_headers
-        )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(
-            response.json(),
-            {
-                "id": 1,
-                "name": "Journal",
-                "description": "Lined paper"
-            }
-        )
-
-        self.assertEqual(
-            self.client.get(
-                "/items/1",
-                headers=self.auth_headers
-            ).json(),
-            {
-                "id": 1,
-                "name": "Journal",
-                "description": "Lined paper"
-            }
-        )
-
-    def test_update_rejects_invalid_name_without_changing_item(self):
-        self.client.post(
-            "/items",
-            json={"name": "Notebook"},
-            headers=self.auth_headers
-        )
-
-        response = self.client.put(
-            "/items/1",
-            json={"name": "   "},
-            headers=self.auth_headers
-        )
-
-        self.assertEqual(response.status_code, 422)
-
-        self.assertEqual(
-            self.client.get(
-                "/items/1",
-                headers=self.auth_headers
-            ).json(),
-            {"id": 1, "name": "Notebook", "description": None}
-        )
-
-    def test_delete_item_returns_no_content_and_removes_item(self):
-        self.client.post(
-            "/items",
-            json={"name": "Notebook"},
-            headers=self.auth_headers
-        )
-
-        response = self.client.delete(
-            "/items/1",
-            headers=self.auth_headers
-        )
-
-        self.assertEqual(response.status_code, 204)
-
-        self.assertEqual(
-            self.client.get(
-                "/items",
-                headers=self.auth_headers
-            ).json(),
-            []
-        )
-
-        self.assertEqual(
-            self.client.get(
-                "/items/1",
-                headers=self.auth_headers
-            ).status_code,
-            404
-        )
-
-    def test_create_item_rejects_whitespace_only_name(self):
-        response = self.client.post(
-            "/items",
-            json={"name": "   "},
-            headers=self.auth_headers
-        )
-
-        self.assertEqual(response.status_code, 422)
-
-    def test_create_item_rejects_unrecognized_fields(self):
-        response = self.client.post(
-            "/items",
-            json={
-                "name": "Notebook",
-                "descripton": "Misspelled field"
-            },
-            headers=self.auth_headers
-        )
-
-        self.assertEqual(response.status_code, 422)
-
-        self.assertEqual(
-            self.client.get(
-                "/items",
-                headers=self.auth_headers
-            ).json(),
-            []
-        )
-
-    def test_update_item_rejects_unrecognized_fields_without_changing_item(self):
-        self.client.post(
-            "/items",
-            json={"name": "Notebook"},
-            headers=self.auth_headers
-        )
-
-        response = self.client.put(
-            "/items/1",
-            json={
-                "name": "Journal",
-                "descripton": "Misspelled field"
-            },
-            headers=self.auth_headers
-        )
-
-        self.assertEqual(response.status_code, 422)
-
-        self.assertEqual(
-            self.client.get(
-                "/items/1",
-                headers=self.auth_headers
-            ).json(),
-            {"id": 1, "name": "Notebook", "description": None}
-        )
-
-    def test_missing_item_returns_not_found_for_read_update_and_delete(self):
-        response = self.client.get(
-            "/items/99",
-            headers=self.auth_headers
-        )
-
-        self.assertEqual(response.status_code, 404)
-
-        response = self.client.put(
-            "/items/99",
-            json={"name": "Notebook"},
-            headers=self.auth_headers
-        )
-
-        self.assertEqual(response.status_code, 404)
-
-        response = self.client.delete(
-            "/items/99",
-            headers=self.auth_headers
-        )
-
-        self.assertEqual(response.status_code, 404)
+class TestApplicationIsolation(BaseTestCase):
 
     def test_each_app_has_isolated_database(self):
         engine_one = create_engine(
@@ -336,7 +83,6 @@ class TestItemCRUD(BaseTestCase):
             connect_args={"check_same_thread": False},
             poolclass=StaticPool
         )
-
         engine_two = create_engine(
             "sqlite://",
             connect_args={"check_same_thread": False},
@@ -353,14 +99,14 @@ class TestItemCRUD(BaseTestCase):
         client_two = TestClient(create_app(SessionTwo))
 
         try:
-            response = client_one.post(
+            register_one = client_one.post(
                 "/auth/register",
                 json={
                     "email": "one@example.com",
                     "password": "Password123"
                 }
             )
-            self.assertEqual(response.status_code, 201)
+            self.assertEqual(register_one.status_code, 201)
 
             login_one = client_one.post(
                 "/auth/login",
@@ -369,34 +115,29 @@ class TestItemCRUD(BaseTestCase):
                     "password": "Password123"
                 }
             )
-
             headers_one = {
-                "Authorization": (
-                    f"Bearer {login_one.json()['access_token']}"
-                )
+                "Authorization": f"Bearer {login_one.json()['access_token']}"
             }
 
-            response = client_one.post(
-                "/items",
-                json={"name": "Database One"},
+            create_response = client_one.post(
+                "/leads",
+                json={"company_name": "Database One"},
                 headers=headers_one
             )
+            self.assertEqual(create_response.status_code, 201)
 
-            self.assertEqual(response.status_code, 201)
+            # The second application has a separate, empty database.
+            unauthenticated_response = client_two.get("/leads")
+            self.assertEqual(unauthenticated_response.status_code, 401)
 
-            response = client_two.get("/items")
-
-            # Authentication is required in the second app too
-            self.assertEqual(response.status_code, 401)
-
-            response = client_two.post(
+            register_two = client_two.post(
                 "/auth/register",
                 json={
                     "email": "two@example.com",
                     "password": "Password123"
                 }
             )
-            self.assertEqual(response.status_code, 201)
+            self.assertEqual(register_two.status_code, 201)
 
             login_two = client_two.post(
                 "/auth/login",
@@ -405,20 +146,16 @@ class TestItemCRUD(BaseTestCase):
                     "password": "Password123"
                 }
             )
-
             headers_two = {
-                "Authorization": (
-                    f"Bearer {login_two.json()['access_token']}"
-                )
+                "Authorization": f"Bearer {login_two.json()['access_token']}"
             }
 
-            response = client_two.get(
-                "/items",
+            leads_response = client_two.get(
+                "/leads",
                 headers=headers_two
             )
-
-            self.assertEqual(response.status_code, 200)
-            self.assertEqual(response.json(), [])
+            self.assertEqual(leads_response.status_code, 200)
+            self.assertEqual(leads_response.json(), [])
 
         finally:
             client_one.close()
@@ -440,10 +177,7 @@ class TestAuthentication(BaseTestCase):
     ):
         return self.client.post(
             "/auth/register",
-            json={
-                "email": email,
-                "password": password
-            }
+            json={"email": email, "password": password}
         )
 
     def login_user(
@@ -453,10 +187,7 @@ class TestAuthentication(BaseTestCase):
     ):
         return self.client.post(
             "/auth/login",
-            json={
-                "email": email,
-                "password": password
-            }
+            json={"email": email, "password": password}
         )
 
     def test_user_registration_successful(self):
@@ -465,14 +196,11 @@ class TestAuthentication(BaseTestCase):
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.json()["email"], "test@example.com")
         self.assertEqual(response.json()["id"], 1)
-
         self.assertNotIn("hashed_password", response.json())
 
     def test_duplicate_email_registration_rejected(self):
         self.register_user()
-
         response = self.register_user()
-
         self.assertEqual(response.status_code, 409)
 
     def test_password_is_stored_as_hash(self):
@@ -480,20 +208,13 @@ class TestAuthentication(BaseTestCase):
 
         with self.TestingSessionLocal() as db:
             user = db.scalar(
-                select(UserDB).where(
-                    UserDB.email == "test@example.com"
-                )
+                select(UserDB).where(UserDB.email == "test@example.com")
             )
-
             self.assertIsNotNone(user)
-            self.assertNotEqual(
-                user.hashed_password,
-                "TestPassword123"
-            )
+            self.assertNotEqual(user.hashed_password, "TestPassword123")
 
     def test_login_with_correct_credentials(self):
         self.register_user()
-
         response = self.login_user()
 
         self.assertEqual(response.status_code, 200)
@@ -502,18 +223,12 @@ class TestAuthentication(BaseTestCase):
 
     def test_login_with_incorrect_password_rejected(self):
         self.register_user()
-
-        response = self.login_user(
-            password="WrongPassword123"
-        )
-
+        response = self.login_user(password="WrongPassword123")
         self.assertEqual(response.status_code, 401)
 
     def test_current_user_with_valid_token(self):
         self.register_user()
-
-        login_response = self.login_user()
-        token = login_response.json()["access_token"]
+        token = self.login_user().json()["access_token"]
 
         response = self.client.get(
             "/users/me",
@@ -525,7 +240,6 @@ class TestAuthentication(BaseTestCase):
 
     def test_current_user_without_token_rejected(self):
         response = self.client.get("/users/me")
-
         self.assertEqual(response.status_code, 401)
 
     def test_current_user_with_invalid_token_rejected(self):
@@ -533,7 +247,6 @@ class TestAuthentication(BaseTestCase):
             "/users/me",
             headers={"Authorization": "Bearer invalid.token.value"}
         )
-
         self.assertEqual(response.status_code, 401)
 
     def test_current_user_with_expired_token_rejected(self):
@@ -541,7 +254,6 @@ class TestAuthentication(BaseTestCase):
             "sub": "1",
             "exp": datetime.now(timezone.utc) - timedelta(minutes=5)
         }
-
         expired_token = jwt.encode(
             expired_payload,
             "test-secret-key-for-authentication",
@@ -552,184 +264,17 @@ class TestAuthentication(BaseTestCase):
             "/users/me",
             headers={"Authorization": f"Bearer {expired_token}"}
         )
-
         self.assertEqual(response.status_code, 401)
 
 
 # --------------------------------------------------
-# AUTHORIZATION / OWNERSHIP TESTS
-# --------------------------------------------------
-
-class TestItemAuthorization(BaseTestCase):
-
-    def setUp(self):
-        super().setUp()
-
-        self.user_a_headers = self.register_and_login(
-            email="usera@example.com"
-        )
-
-        self.user_b_headers = self.register_and_login(
-            email="userb@example.com"
-        )
-
-    def create_item(self, name, headers):
-        return self.client.post(
-            "/items",
-            json={"name": name},
-            headers=headers
-        )
-
-    def test_items_require_authentication(self):
-        endpoints = [
-            ("GET", "/items"),
-            ("POST", "/items"),
-            ("GET", "/items/1"),
-            ("PUT", "/items/1"),
-            ("DELETE", "/items/1")
-        ]
-
-        for method, endpoint in endpoints:
-            if method == "GET":
-                response = self.client.get(endpoint)
-            elif method == "POST":
-                response = self.client.post(
-                    endpoint,
-                    json={"name": "Notebook"}
-                )
-            elif method == "PUT":
-                response = self.client.put(
-                    endpoint,
-                    json={"name": "Notebook"}
-                )
-            else:
-                response = self.client.delete(endpoint)
-
-            self.assertEqual(
-                response.status_code,
-                401,
-                f"{method} {endpoint} should require authentication"
-            )
-
-    def test_user_sees_only_their_own_items(self):
-        self.create_item("User A Notebook", self.user_a_headers)
-        self.create_item("User B Laptop", self.user_b_headers)
-
-        response_a = self.client.get(
-            "/items",
-            headers=self.user_a_headers
-        )
-
-        response_b = self.client.get(
-            "/items",
-            headers=self.user_b_headers
-        )
-
-        self.assertEqual(response_a.status_code, 200)
-        self.assertEqual(response_b.status_code, 200)
-
-        self.assertEqual(
-            [item["name"] for item in response_a.json()],
-            ["User A Notebook"]
-        )
-
-        self.assertEqual(
-            [item["name"] for item in response_b.json()],
-            ["User B Laptop"]
-        )
-
-    def test_user_cannot_read_another_users_item(self):
-        item = self.create_item(
-            "User A Notebook",
-            self.user_a_headers
-        )
-
-        item_id = item.json()["id"]
-
-        response = self.client.get(
-            f"/items/{item_id}",
-            headers=self.user_b_headers
-        )
-
-        self.assertEqual(response.status_code, 404)
-
-    def test_user_cannot_update_another_users_item(self):
-        item = self.create_item(
-            "User A Notebook",
-            self.user_a_headers
-        )
-
-        item_id = item.json()["id"]
-
-        response = self.client.put(
-            f"/items/{item_id}",
-            json={"name": "Hacked Notebook"},
-            headers=self.user_b_headers
-        )
-
-        self.assertEqual(response.status_code, 404)
-
-        owner_response = self.client.get(
-            f"/items/{item_id}",
-            headers=self.user_a_headers
-        )
-
-        self.assertEqual(
-            owner_response.json()["name"],
-            "User A Notebook"
-        )
-
-    def test_user_cannot_delete_another_users_item(self):
-        item = self.create_item(
-            "User A Notebook",
-            self.user_a_headers
-        )
-
-        item_id = item.json()["id"]
-
-        response = self.client.delete(
-            f"/items/{item_id}",
-            headers=self.user_b_headers
-        )
-
-        self.assertEqual(response.status_code, 404)
-
-        owner_response = self.client.get(
-            f"/items/{item_id}",
-            headers=self.user_a_headers
-        )
-
-        self.assertEqual(owner_response.status_code, 200)
-
-    def test_user_cannot_assign_item_to_another_user(self):
-        response = self.client.post(
-            "/items",
-            json={
-                "name": "Notebook",
-                "user_id": 2
-            },
-            headers=self.user_a_headers
-        )
-
-        self.assertEqual(response.status_code, 422)
-
-        own_items = self.client.get(
-            "/items",
-            headers=self.user_a_headers
-        )
-
-        self.assertEqual(own_items.json(), [])
-
-
-# --------------------------------------------------
-# LEAD CRUD TESTS
+# LEAD CRUD AND AUTHORIZATION TESTS
 # --------------------------------------------------
 
 class TestLeadCRUD(BaseTestCase):
 
     def setUp(self):
         super().setUp()
-
         self.auth_headers = self.register_and_login()
 
     def create_lead(self, company_name="Acme Technologies", headers=None):
@@ -747,13 +292,10 @@ class TestLeadCRUD(BaseTestCase):
         )
 
     def test_create_lead_successfully(self):
-
         response = self.create_lead()
 
         self.assertEqual(response.status_code, 201)
-
         data = response.json()
-
         self.assertEqual(data["company_name"], "Acme Technologies")
         self.assertEqual(data["industry"], "Technology")
         self.assertEqual(data["status"], "new")
@@ -762,79 +304,51 @@ class TestLeadCRUD(BaseTestCase):
         self.assertIn("updated_at", data)
 
     def test_create_lead_rejects_invalid_email(self):
-
         response = self.client.post(
             "/leads",
-            json={
-                "company_name": "Acme",
-                "email": "invalid-email"
-            },
+            json={"company_name": "Acme", "email": "invalid-email"},
             headers=self.auth_headers
         )
-
         self.assertEqual(response.status_code, 422)
 
     def test_create_lead_rejects_invalid_status(self):
-
         response = self.client.post(
             "/leads",
-            json={
-                "company_name": "Acme",
-                "status": "invalid"
-            },
+            json={"company_name": "Acme", "status": "invalid"},
             headers=self.auth_headers
         )
-
         self.assertEqual(response.status_code, 422)
 
     def test_create_lead_rejects_extra_fields(self):
-
         response = self.client.post(
             "/leads",
-            json={
-                "company_name": "Acme",
-                "user_id": 2
-            },
+            json={"company_name": "Acme", "user_id": 2},
             headers=self.auth_headers
         )
-
         self.assertEqual(response.status_code, 422)
 
     def test_create_lead_rejects_whitespace_company_name(self):
-
         response = self.client.post(
             "/leads",
-            json={
-                "company_name": "   "
-            },
+            json={"company_name": "   "},
             headers=self.auth_headers
         )
-
         self.assertEqual(response.status_code, 422)
 
     def test_list_leads(self):
-
         self.create_lead("Acme Technologies")
         self.create_lead("Beta Solutions")
 
-        response = self.client.get(
-            "/leads",
-            headers=self.auth_headers
-        )
+        response = self.client.get("/leads", headers=self.auth_headers)
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(response.json()), 2)
 
     def test_filter_leads_by_status(self):
-
         self.create_lead("Acme Technologies")
-
         self.client.post(
             "/leads",
-            json={
-                "company_name": "Beta Solutions",
-                "status": "qualified"
-            },
+            json={"company_name": "Beta Solutions", "status": "qualified"},
             headers=self.auth_headers
         )
 
@@ -848,7 +362,6 @@ class TestLeadCRUD(BaseTestCase):
         self.assertEqual(response.json()[0]["company_name"], "Beta Solutions")
 
     def test_search_leads_by_company_name(self):
-
         self.create_lead("Acme Technologies")
         self.create_lead("Beta Solutions")
 
@@ -862,7 +375,6 @@ class TestLeadCRUD(BaseTestCase):
         self.assertEqual(response.json()[0]["company_name"], "Acme Technologies")
 
     def test_paginate_leads(self):
-
         self.create_lead("Company One")
         self.create_lead("Company Two")
         self.create_lead("Company Three")
@@ -876,11 +388,7 @@ class TestLeadCRUD(BaseTestCase):
         self.assertEqual(len(response.json()), 2)
 
     def test_get_lead_by_id(self):
-
-        create_response = self.create_lead()
-
-        lead_id = create_response.json()["id"]
-
+        lead_id = self.create_lead().json()["id"]
         response = self.client.get(
             f"/leads/{lead_id}",
             headers=self.auth_headers
@@ -890,16 +398,10 @@ class TestLeadCRUD(BaseTestCase):
         self.assertEqual(response.json()["id"], lead_id)
 
     def test_update_lead_partially(self):
-
-        create_response = self.create_lead()
-
-        lead_id = create_response.json()["id"]
-
+        lead_id = self.create_lead().json()["id"]
         response = self.client.patch(
             f"/leads/{lead_id}",
-            json={
-                "status": "qualified"
-            },
+            json={"status": "qualified"},
             headers=self.auth_headers
         )
 
@@ -908,57 +410,34 @@ class TestLeadCRUD(BaseTestCase):
         self.assertEqual(response.json()["company_name"], "Acme Technologies")
 
     def test_update_lead_rejects_invalid_status(self):
-
-        create_response = self.create_lead()
-
-        lead_id = create_response.json()["id"]
-
+        lead_id = self.create_lead().json()["id"]
         response = self.client.patch(
             f"/leads/{lead_id}",
-            json={
-                "status": "invalid"
-            },
+            json={"status": "invalid"},
             headers=self.auth_headers
         )
-
         self.assertEqual(response.status_code, 422)
 
     def test_update_lead_rejects_empty_payload(self):
-
-        create_response = self.create_lead()
-
-        lead_id = create_response.json()["id"]
-
+        lead_id = self.create_lead().json()["id"]
         response = self.client.patch(
             f"/leads/{lead_id}",
             json={},
             headers=self.auth_headers
         )
-
         self.assertEqual(response.status_code, 422)
 
     def test_update_lead_rejects_null_company_name(self):
-
-        create_response = self.create_lead()
-
-        lead_id = create_response.json()["id"]
-
+        lead_id = self.create_lead().json()["id"]
         response = self.client.patch(
             f"/leads/{lead_id}",
-            json={
-                "company_name": None
-            },
+            json={"company_name": None},
             headers=self.auth_headers
         )
-
         self.assertEqual(response.status_code, 422)
 
     def test_delete_lead(self):
-
-        create_response = self.create_lead()
-
-        lead_id = create_response.json()["id"]
-
+        lead_id = self.create_lead().json()["id"]
         response = self.client.delete(
             f"/leads/{lead_id}",
             headers=self.auth_headers
@@ -970,127 +449,263 @@ class TestLeadCRUD(BaseTestCase):
             f"/leads/{lead_id}",
             headers=self.auth_headers
         )
-
         self.assertEqual(get_response.status_code, 404)
 
     def test_lead_not_found(self):
-
-        response = self.client.get(
-            "/leads/999",
-            headers=self.auth_headers
-        )
-
+        response = self.client.get("/leads/999", headers=self.auth_headers)
         self.assertEqual(response.status_code, 404)
 
     def test_leads_require_authentication(self):
-
         response = self.client.get("/leads")
-
         self.assertEqual(response.status_code, 401)
 
     def test_users_can_only_see_their_own_leads(self):
-
-        user_b_headers = self.register_and_login(
-            email="userb@example.com"
-        )
-
-        self.create_lead(
-            "User A Company"
-        )
+        user_b_headers = self.register_and_login(email="userb@example.com")
+        self.create_lead("User A Company")
 
         self.client.post(
             "/leads",
-            json={
-                "company_name": "User B Company"
-            },
+            json={"company_name": "User B Company"},
             headers=user_b_headers
         )
 
-        response_a = self.client.get(
-            "/leads",
-            headers=self.auth_headers
-        )
-
-        response_b = self.client.get(
-            "/leads",
-            headers=user_b_headers
-        )
+        response_a = self.client.get("/leads", headers=self.auth_headers)
+        response_b = self.client.get("/leads", headers=user_b_headers)
 
         self.assertEqual(response_a.status_code, 200)
         self.assertEqual(response_b.status_code, 200)
-
         self.assertEqual(
             [lead["company_name"] for lead in response_a.json()],
             ["User A Company"]
         )
-
         self.assertEqual(
             [lead["company_name"] for lead in response_b.json()],
             ["User B Company"]
         )
 
     def test_user_cannot_access_another_users_lead(self):
-
-        user_b_headers = self.register_and_login(
-            email="userb@example.com"
-        )
-
-        create_response = self.create_lead()
-
-        lead_id = create_response.json()["id"]
+        user_b_headers = self.register_and_login(email="userb@example.com")
+        lead_id = self.create_lead().json()["id"]
 
         response = self.client.get(
             f"/leads/{lead_id}",
             headers=user_b_headers
         )
-
         self.assertEqual(response.status_code, 404)
 
     def test_user_cannot_update_another_users_lead(self):
-
-        user_b_headers = self.register_and_login(
-            email="userb@example.com"
-        )
-
-        create_response = self.create_lead()
-
-        lead_id = create_response.json()["id"]
+        user_b_headers = self.register_and_login(email="userb@example.com")
+        lead_id = self.create_lead().json()["id"]
 
         response = self.client.patch(
             f"/leads/{lead_id}",
-            json={
-                "company_name": "Unauthorized Update"
-            },
+            json={"company_name": "Unauthorized Update"},
             headers=user_b_headers
         )
-
         self.assertEqual(response.status_code, 404)
 
     def test_user_cannot_delete_another_users_lead(self):
-
-        user_b_headers = self.register_and_login(
-            email="userb@example.com"
-        )
-
-        create_response = self.create_lead()
-
-        lead_id = create_response.json()["id"]
+        user_b_headers = self.register_and_login(email="userb@example.com")
+        lead_id = self.create_lead().json()["id"]
 
         response = self.client.delete(
             f"/leads/{lead_id}",
             headers=user_b_headers
         )
-
         self.assertEqual(response.status_code, 404)
 
     def test_lead_pagination_rejects_invalid_limits(self):
-
         response = self.client.get(
             "/leads?limit=101",
             headers=self.auth_headers
         )
-
         self.assertEqual(response.status_code, 422)
+
+
+# --------------------------------------------------
+# LEAD BACKGROUND PROCESSING TESTS
+# --------------------------------------------------
+
+class TestLeadProcessing(BaseTestCase):
+
+    def setUp(self):
+        super().setUp()
+        self.auth_headers = self.register_and_login()
+
+    def create_lead(self, website="https://example.com", headers=None):
+        return self.client.post(
+            "/leads",
+            json={
+                "company_name": "Example Technologies",
+                "website": website
+            },
+            headers=headers or self.auth_headers
+        )
+
+    def get_lead_from_database(self, lead_id):
+        with self.TestingSessionLocal() as db:
+            return db.get(LeadDB, lead_id)
+
+    def test_trigger_processing_successfully(self):
+        lead_id = self.create_lead().json()["id"]
+
+        with patch(
+            "app.routers.leads.process_lead.delay",
+            return_value=SimpleNamespace(id="test-task-123")
+        ) as mock_task:
+            response = self.client.post(
+                f"/leads/{lead_id}/process",
+                headers=self.auth_headers
+            )
+
+        self.assertEqual(response.status_code, 202)
+        data = response.json()
+        self.assertEqual(data["lead_id"], lead_id)
+        self.assertEqual(data["processing_status"], "queued")
+        self.assertEqual(data["celery_task_id"], "test-task-123")
+        mock_task.assert_called_once()
+
+        lead = self.get_lead_from_database(lead_id)
+        self.assertEqual(lead.processing_status, "queued")
+        self.assertEqual(lead.celery_task_id, "test-task-123")
+
+    def test_processing_requires_authentication(self):
+        lead_id = self.create_lead().json()["id"]
+        response = self.client.post(f"/leads/{lead_id}/process")
+        self.assertEqual(response.status_code, 401)
+
+    def test_processing_rejects_missing_lead(self):
+        response = self.client.post(
+            "/leads/999/process",
+            headers=self.auth_headers
+        )
+        self.assertEqual(response.status_code, 404)
+
+    def test_processing_rejects_lead_without_website(self):
+        lead_id = self.create_lead(website=None).json()["id"]
+        response = self.client.post(
+            f"/leads/{lead_id}/process",
+            headers=self.auth_headers
+        )
+        self.assertEqual(response.status_code, 422)
+
+    def test_processing_prevents_duplicate_queued_tasks(self):
+        lead_id = self.create_lead().json()["id"]
+
+        with self.TestingSessionLocal() as db:
+            lead = db.get(LeadDB, lead_id)
+            lead.processing_status = "queued"
+            db.commit()
+
+        with patch("app.routers.leads.process_lead.delay") as mock_task:
+            response = self.client.post(
+                f"/leads/{lead_id}/process",
+                headers=self.auth_headers
+            )
+
+        self.assertEqual(response.status_code, 409)
+        mock_task.assert_not_called()
+
+    def test_processing_prevents_duplicate_running_tasks(self):
+        lead_id = self.create_lead().json()["id"]
+
+        with self.TestingSessionLocal() as db:
+            lead = db.get(LeadDB, lead_id)
+            lead.processing_status = "processing"
+            db.commit()
+
+        response = self.client.post(
+            f"/leads/{lead_id}/process",
+            headers=self.auth_headers
+        )
+        self.assertEqual(response.status_code, 409)
+
+    def test_processing_rejects_another_users_lead(self):
+        lead_id = self.create_lead().json()["id"]
+        user_b_headers = self.register_and_login(email="userb@example.com")
+
+        response = self.client.post(
+            f"/leads/{lead_id}/process",
+            headers=user_b_headers
+        )
+        self.assertEqual(response.status_code, 404)
+
+    def test_processing_submission_failure_is_recorded(self):
+        lead_id = self.create_lead().json()["id"]
+
+        with patch(
+            "app.routers.leads.process_lead.delay",
+            side_effect=RuntimeError("Redis unavailable")
+        ):
+            response = self.client.post(
+                f"/leads/{lead_id}/process",
+                headers=self.auth_headers
+            )
+
+        self.assertEqual(response.status_code, 503)
+        lead = self.get_lead_from_database(lead_id)
+        self.assertEqual(lead.processing_status, "failed")
+        self.assertIn("Redis unavailable", lead.processing_error)
+
+    def test_get_processing_status_initially_not_started(self):
+        lead_id = self.create_lead().json()["id"]
+        response = self.client.get(
+            f"/leads/{lead_id}/processing-status",
+            headers=self.auth_headers
+        )
+
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["lead_id"], lead_id)
+        self.assertEqual(data["processing_status"], "not_started")
+        self.assertIsNone(data["celery_task_id"])
+        self.assertIsNone(data["processing_error"])
+        self.assertIsNone(data["processed_at"])
+
+    def test_get_processing_status_after_queueing(self):
+        lead_id = self.create_lead().json()["id"]
+
+        with patch(
+            "app.routers.leads.process_lead.delay",
+            return_value=SimpleNamespace(id="test-task-456")
+        ):
+            self.client.post(
+                f"/leads/{lead_id}/process",
+                headers=self.auth_headers
+            )
+
+        response = self.client.get(
+            f"/leads/{lead_id}/processing-status",
+            headers=self.auth_headers
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["processing_status"], "queued")
+        self.assertEqual(response.json()["celery_task_id"], "test-task-456")
+
+    def test_get_processing_status_requires_authentication(self):
+        lead_id = self.create_lead().json()["id"]
+        response = self.client.get(
+            f"/leads/{lead_id}/processing-status"
+        )
+        self.assertEqual(response.status_code, 401)
+
+    def test_get_processing_status_rejects_missing_lead(self):
+        response = self.client.get(
+            "/leads/999/processing-status",
+            headers=self.auth_headers
+        )
+        self.assertEqual(response.status_code, 404)
+
+    def test_user_cannot_check_another_users_processing_status(self):
+        lead_id = self.create_lead().json()["id"]
+        user_b_headers = self.register_and_login(email="userb@example.com")
+
+        response = self.client.get(
+            f"/leads/{lead_id}/processing-status",
+            headers=user_b_headers
+        )
+        self.assertEqual(response.status_code, 404)
 
 
 if __name__ == "__main__":
