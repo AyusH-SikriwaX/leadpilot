@@ -158,8 +158,8 @@ The following capabilities represent the planned development direction.
 - [x] Alembic migration setup
 - [x] Dedicated lead data model and lead management workflows
 - [x] Asynchronous job processing with Celery and Redis
-- [ ] Company website extraction and enrichment
-- [ ] LLM-powered company summarization
+- [x] Company website extraction and enrichment
+- [x] LLM-powered company summarization
 - [ ] Ideal Customer Profile (ICP) scoring and reasoning
 - [ ] Personalized outreach email generation
 - [ ] Workflow execution logs and failure handling
