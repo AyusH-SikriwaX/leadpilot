@@ -6,6 +6,7 @@ from sqlalchemy import (
     ForeignKey,
     Text,
     DateTime,
+    JSON,
     func
 )
 
@@ -52,6 +53,28 @@ class LeadDB(Base):
 
     industry: Mapped[str | None] = mapped_column(
         String(150),
+        nullable=True
+    )
+
+
+    # AI-generated company enrichment
+    company_summary: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True
+    )
+
+    products_services: Mapped[list[str] | None] = mapped_column(
+        JSON,
+        nullable=True
+    )
+
+    target_customers: Mapped[list[str] | None] = mapped_column(
+        JSON,
+        nullable=True
+    )
+
+    business_model: Mapped[str | None] = mapped_column(
+        Text,
         nullable=True
     )
 

@@ -3,16 +3,19 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-
-    # Database configuration
+    # Database
     database_url: str
 
-    # Authentication configuration
+    # Authentication
     secret_key: str
 
-    # Redis configuration
+    # Redis
     redis_url: str = "redis://localhost:6379/0"
     redis_result_backend_url: str = "redis://localhost:6379/1"
+
+    # Gemini
+    gemini_api_key: str | None = None
+    gemini_model: str = "gemini-3.8-flash"
 
     model_config = SettingsConfigDict(
         env_file=".env",

@@ -708,5 +708,184 @@ class TestLeadProcessing(BaseTestCase):
         self.assertEqual(response.status_code, 404)
 
 
+# --------------------------------------------------
+# GEMINI / CELERY WORKER INTEGRATION TESTS
+# --------------------------------------------------
+
+class TestLeadWorkerProcessing(BaseTestCase):
+
+    def setUp(self):
+        super().setUp()
+        self.auth_headers = self.register_and_login()
+
+    def create_lead(self):
+        response = self.client.post(
+            "/leads",
+            json={
+                "company_name": "Example Technologies",
+                "website": "https://example.com"
+            },
+            headers=self.auth_headers
+        )
+
+        self.assertEqual(response.status_code, 201)
+        return response.json()["id"]
+
+    def get_lead_from_database(self, lead_id):
+        with self.TestingSessionLocal() as db:
+            return db.get(LeadDB, lead_id)
+
+    def test_worker_completes_successful_enrichment(self):
+        from app.workers.tasks import process_lead
+
+        lead_id = self.create_lead()
+
+        extracted_data = {
+            "website_title": "Example Technologies",
+            "website_content": "We provide cloud software solutions."
+        }
+
+        enrichment_data = SimpleNamespace(
+            company_summary="A cloud software company.",
+            industry="Technology",
+            products_services=["Cloud software"],
+            target_customers=["Businesses"],
+            business_model="B2B SaaS"
+        )
+
+        with (
+            patch(
+                "app.workers.tasks.SessionLocal",
+                self.TestingSessionLocal
+            ),
+            patch(
+                "app.workers.tasks.extract_website_content",
+                return_value=extracted_data
+            ),
+            patch(
+                "app.workers.tasks.enrich_company",
+                return_value=enrichment_data
+            )
+        ):
+            result = process_lead.run(lead_id, 1)
+
+        self.assertEqual(result["status"], "completed")
+
+        lead = self.get_lead_from_database(lead_id)
+
+        self.assertEqual(lead.processing_status, "completed")
+        self.assertEqual(lead.website_title, "Example Technologies")
+        self.assertEqual(
+            lead.website_content,
+            "We provide cloud software solutions."
+        )
+        self.assertEqual(
+            lead.company_summary,
+            "A cloud software company."
+        )
+        self.assertEqual(lead.industry, "Technology")
+        self.assertEqual(
+            lead.products_services,
+            ["Cloud software"]
+        )
+        self.assertEqual(
+            lead.target_customers,
+            ["Businesses"]
+        )
+        self.assertEqual(lead.business_model, "B2B SaaS")
+        self.assertIsNotNone(lead.processed_at)
+
+    def test_gemini_failure_preserves_extracted_content(self):
+        from app.workers.tasks import process_lead
+
+        lead_id = self.create_lead()
+
+        extracted_data = {
+            "website_title": "Example Technologies",
+            "website_content": "Company website content."
+        }
+
+        with (
+            patch(
+                "app.workers.tasks.SessionLocal",
+                self.TestingSessionLocal
+            ),
+            patch(
+                "app.workers.tasks.extract_website_content",
+                return_value=extracted_data
+            ),
+            patch(
+                "app.workers.tasks.enrich_company",
+                side_effect=RuntimeError("Gemini API unavailable")
+            )
+        ):
+            with self.assertRaises(RuntimeError):
+                process_lead.run(lead_id, 1)
+
+        lead = self.get_lead_from_database(lead_id)
+
+        self.assertEqual(lead.processing_status, "failed")
+        self.assertIn("Gemini API unavailable", lead.processing_error)
+
+        # Website extraction must survive Gemini failure.
+        self.assertEqual(
+            lead.website_title,
+            "Example Technologies"
+        )
+        self.assertEqual(
+            lead.website_content,
+            "Company website content."
+        )
+
+        # Enrichment should not be marked as completed.
+        self.assertIsNone(lead.company_summary)
+
+    def test_worker_rejects_malformed_enrichment(self):
+        from app.workers.tasks import process_lead
+
+        lead_id = self.create_lead()
+
+        extracted_data = {
+            "website_title": "Example Technologies",
+            "website_content": "Company website content."
+        }
+
+        with (
+            patch(
+                "app.workers.tasks.SessionLocal",
+                self.TestingSessionLocal
+            ),
+            patch(
+                "app.workers.tasks.extract_website_content",
+                return_value=extracted_data
+            ),
+            patch(
+                "app.workers.tasks.enrich_company",
+                side_effect=ValueError("Invalid Gemini response")
+            )
+        ):
+            with self.assertRaises(ValueError):
+                process_lead.run(lead_id, 1)
+
+        lead = self.get_lead_from_database(lead_id)
+
+        self.assertEqual(lead.processing_status, "failed")
+        self.assertIn("Invalid Gemini response", lead.processing_error)
+        self.assertIsNotNone(lead.website_content)
+
+    def test_worker_handles_missing_lead(self):
+        from app.workers.tasks import process_lead
+
+        with patch(
+            "app.workers.tasks.SessionLocal",
+            self.TestingSessionLocal
+        ):
+            result = process_lead.run(999, 1)
+
+        self.assertEqual(result["status"], "not_found")
+        self.assertEqual(result["lead_id"], 999)
+
+
+
 if __name__ == "__main__":
     unittest.main()

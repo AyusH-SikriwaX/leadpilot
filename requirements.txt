@@ -1,4 +1,4 @@
-cat > requirements.txt <<'EOF'
+
 fastapi
 uvicorn
 sqlalchemy
@@ -12,4 +12,4 @@ email-validator
 pytest
 celery[redis]
 beautifulsoup4
-EOF
+google-genai
